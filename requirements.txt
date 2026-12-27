@@ -1,0 +1,8 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+pydantic-settings==2.*
+httpx==0.28.*
+pyjwt[crypto]==2.*
+redis==5.*
+pytest==8.*
+fakeredis==2.*
