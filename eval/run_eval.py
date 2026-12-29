@@ -67,7 +67,9 @@ def load_previous(path: Path) -> dict[bool, dict[str, CaseResult]]:
     return done
 
 
-def run(cases: list[Case], llm, use_context: bool, previous: dict[str, CaseResult] | None = None):
+def run(
+    cases: list[Case], llm, use_context: bool, previous: dict[str, CaseResult] | None = None, delay: float = 0
+):
     previous = previous or {}
     results = []
     for case in cases:
@@ -77,6 +79,8 @@ def run(cases: list[Case], llm, use_context: bool, previous: dict[str, CaseResul
         else:
             r = run_case(case, llm, use_context)
             print(f"  {case.id:<28} {label(r)}", file=sys.stderr)
+            if delay:
+                time.sleep(delay)
         results.append(r)
     return results, summarise(results)
 
@@ -108,6 +112,7 @@ def main(argv=None):
     p.add_argument("--no-context", action="store_true", help="review without repo context")
     p.add_argument("--compare", action="store_true", help="run with and without context and compare")
     p.add_argument("--only", nargs="*", help="case ids to run")
+    p.add_argument("--delay", type=float, default=0, help="seconds to wait between requests")
     p.add_argument("--resume", nargs="?", const="latest", help="reuse successful cases from a results file (default: latest)")
     args = p.parse_args(argv)
 
@@ -131,7 +136,7 @@ def main(argv=None):
         title = "With repo context" if use_context else "Without repo context"
         print(f"{title}:", file=sys.stderr)
         started = time.monotonic()
-        results, summary = run(cases, llm, use_context, previous.get(use_context))
+        results, summary = run(cases, llm, use_context, previous.get(use_context), args.delay)
         out["runs"].append({
             "context": use_context,
             "seconds": round(time.monotonic() - started, 1),

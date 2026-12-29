@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.config import Settings
@@ -6,7 +8,10 @@ from app.llm.base import Completion, LLMError
 DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "gemini": "gemini-3.8-flash",
+    "github": "openai/gpt-4.1-mini",
 }
+
+GITHUB_MODELS_URL = "https://models.github.ai/inference"
 
 TIMEOUT = httpx.Timeout(180, connect=10)
 
@@ -72,6 +77,10 @@ class OpenAILLM:
                 "response_format": {"type": "json_object"},
             },
         )
+        if resp.status_code == 400 and "response_format" in resp.text:
+            payload = json.loads(resp.request.content)
+            payload.pop("response_format", None)
+            resp = self.http.post(self.url, headers={"Authorization": f"Bearer {self.api_key}"}, json=payload)
         data = _check("openai", resp)
         choices = data.get("choices") or [{}]
         text = (choices[0].get("message") or {}).get("content") or ""
@@ -125,6 +134,8 @@ def make_llm(settings: Settings, http: httpx.Client | None = None):
         return AnthropicLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
     if provider == "openai":
         return OpenAILLM(settings.llm_api_key, model, http, settings.llm_base_url)
+    if provider == "github":
+        return OpenAILLM(settings.llm_api_key, model, http, settings.llm_base_url or GITHUB_MODELS_URL)
     if provider == "gemini":
         return GeminiLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
-    raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai or gemini)")
+    raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai, gemini or github)")

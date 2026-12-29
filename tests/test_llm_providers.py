@@ -75,6 +75,9 @@ def test_make_llm_picks_provider_and_validates_settings():
         make_llm(Settings(llm_api_key=""))
     with pytest.raises(ValueError, match="LLM_MODEL"):
         make_llm(Settings(llm_provider="openai", llm_api_key="k", llm_model=""))
+    gh = make_llm(Settings(llm_provider="github", llm_api_key="ghtoken"))
+    assert isinstance(gh, OpenAILLM) and gh.model == "openai/gpt-4.1-mini"
+    assert gh.url == "https://models.github.ai/inference/chat/completions"
     with pytest.raises(ValueError, match="unknown"):
         make_llm(Settings(llm_provider="other", llm_api_key="k", llm_model="m"))
 
@@ -96,3 +99,18 @@ def test_make_embedder():
         make_embedder(Settings(llm_provider="anthropic", llm_api_key="k", embedding_provider="openai"))
     with pytest.raises(ValueError, match="EMBEDDING_MODEL"):
         make_embedder(Settings(embedding_provider="gemini", embedding_api_key="k"))
+
+
+def test_openai_retries_without_json_mode_if_unsupported():
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "response_format" in body:
+            return httpx.Response(400, json={"error": {"message": "response_format is not supported"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    llm = OpenAILLM("k", "m", httpx.Client(transport=httpx.MockTransport(handler)))
+    assert llm.complete("s", "p").text == "{}"
+    assert len(bodies) == 2 and "response_format" not in bodies[1]

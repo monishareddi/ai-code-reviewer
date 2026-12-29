@@ -2,7 +2,7 @@
 
 A GitHub App that reviews pull requests with an LLM. When a PR is opened or updated, it reads the diff, pulls in related code from the rest of the repository, asks the model for problems, checks the answer, and posts comments on the exact lines, with one-click suggested fixes.
 
-Works with Anthropic, OpenAI or Gemini.
+Works with Anthropic, OpenAI, Gemini or GitHub Models (free).
 
 ## How it works
 
@@ -83,9 +83,9 @@ After changing `.env`, run `docker compose down` and then `docker compose up`. C
 | `GITHUB_PRIVATE_KEY_PATH` | path to the app's `.pem` key (default `github-app.pem`) |
 | `GITHUB_PRIVATE_KEY` | the key itself, for hosts where a file is awkward (`\n` for newlines) |
 | `GITHUB_WEBHOOK_SECRET` | same value as the app's webhook secret |
-| `LLM_PROVIDER` | `anthropic`, `openai` or `gemini` |
+| `LLM_PROVIDER` | `anthropic`, `openai`, `gemini` or `github` (GitHub Models: free, use a GitHub token with `models:read` as the key) |
 | `LLM_API_KEY` | API key for that provider |
-| `LLM_MODEL` | model id. Defaults: `claude-sonnet-5-5` (Anthropic), `gemini-3.8-flash` (Gemini). Required for OpenAI |
+| `LLM_MODEL` | model id. Defaults: `claude-sonnet-5-5` (Anthropic), `gemini-3.8-flash` (Gemini), `openai/gpt-4.1-mini` (GitHub Models). Required for OpenAI |
 | `LLM_BASE_URL` | optional; for proxies or OpenAI-compatible servers |
 | `LLM_INPUT_COST_PER_MTOK`, `LLM_OUTPUT_COST_PER_MTOK` | USD per million tokens, from your provider's pricing page; used for cost tracking |
 | `EMBEDDING_PROVIDER` | optional: `openai` or `gemini`, adds vector search to repo context |
@@ -120,6 +120,8 @@ This runs every case with and without repo context, using the model in `.env`, a
 - **precision:** comments that were real problems
 - **false alarms** on clean changes
 - **context-only bugs caught**
+
+You can also run it on GitHub: Actions → evaluation → Run workflow. The default provider is GitHub Models, which is free and needs no key. The tables appear on the run's summary page.
 
 Full results are saved to `eval/results/`. Cases that fail because of provider overload, timeouts or network problems are retried, and if they still fail they're listed separately and left out of the scores. Run `python -m eval.run_eval --compare --resume` to redo only those cases.
 
