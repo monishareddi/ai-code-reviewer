@@ -23,7 +23,10 @@ RETRYABLE = (" 429", " 500", " 502", " 503", " 504")
 def is_retryable(e: Exception) -> bool:
     if isinstance(e, httpx.TransportError):
         return True
-    return isinstance(e, LLMError) and any(code in str(e) for code in RETRYABLE)
+    if isinstance(e, LLMError):
+        text = str(e)
+        return any(code in text for code in RETRYABLE) or "status 5" in text
+    return False
 
 
 def run_case(case: Case, llm, use_context: bool) -> CaseResult:

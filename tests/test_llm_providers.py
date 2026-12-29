@@ -114,3 +114,25 @@ def test_openai_retries_without_json_mode_if_unsupported():
     llm = OpenAILLM("k", "m", httpx.Client(transport=httpx.MockTransport(handler)))
     assert llm.complete("s", "p").text == "{}"
     assert len(bodies) == 2 and "response_format" not in bodies[1]
+
+
+def test_non_json_reply_gives_a_readable_error():
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="")))
+    with pytest.raises(LLMError, match="non-JSON, status 200: \\(empty body\\)"):
+        OpenAILLM("k", "m", http).complete("s", "p")
+
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>login</html>")))
+    with pytest.raises(LLMError, match="<html>login"):
+        GeminiLLM("k", "m", http=http).complete("s", "p")
+
+
+def test_github_models_sends_github_headers():
+    seen = []
+    http = client_returning({"choices": [{"message": {"content": "{}"}}], "usage": {}}, seen=seen)
+    llm = make_llm(Settings(llm_provider="github", llm_api_key="tok"), http=http)
+    llm.complete("s", "p")
+    h = seen[0].headers
+    assert h["authorization"] == "Bearer tok"
+    assert h["accept"] == "application/vnd.github+json"
+    assert h["x-github-api-version"] == "2022-11-28"
+    assert str(seen[0].url) == "https://models.github.ai/inference/chat/completions"

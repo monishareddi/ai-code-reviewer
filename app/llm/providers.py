@@ -19,7 +19,11 @@ TIMEOUT = httpx.Timeout(180, connect=10)
 def _check(provider: str, resp: httpx.Response) -> dict:
     if resp.status_code >= 400:
         raise LLMError(f"{provider} API error {resp.status_code}: {resp.text[:300]}")
-    return resp.json()
+    try:
+        return resp.json()
+    except ValueError:
+        body = resp.text[:300] or "(empty body)"
+        raise LLMError(f"{provider} API returned non-JSON, status {resp.status_code}: {body}") from None
 
 
 class AnthropicLLM:
@@ -32,7 +36,7 @@ class AnthropicLLM:
         self.api_key = api_key
         self.model = model
         self.max_tokens = max_tokens
-        self.http = http or httpx.Client(timeout=TIMEOUT)
+        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
 
     def complete(self, system: str, prompt: str) -> Completion:
         resp = self.http.post(
@@ -58,16 +62,24 @@ class AnthropicLLM:
 class OpenAILLM:
     default_base = "https://api.openai.com/v1"
 
-    def __init__(self, api_key: str, model: str, http: httpx.Client | None = None, base_url: str = ""):
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        http: httpx.Client | None = None,
+        base_url: str = "",
+        extra_headers: dict | None = None,
+    ):
         self.url = f"{(base_url or self.default_base).rstrip('/')}/chat/completions"
+        self.headers = {"Authorization": f"Bearer {api_key}", **(extra_headers or {})}
         self.api_key = api_key
         self.model = model
-        self.http = http or httpx.Client(timeout=TIMEOUT)
+        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
 
     def complete(self, system: str, prompt: str) -> Completion:
         resp = self.http.post(
             self.url,
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers=self.headers,
             json={
                 "model": self.model,
                 "messages": [
@@ -80,7 +92,7 @@ class OpenAILLM:
         if resp.status_code == 400 and "response_format" in resp.text:
             payload = json.loads(resp.request.content)
             payload.pop("response_format", None)
-            resp = self.http.post(self.url, headers={"Authorization": f"Bearer {self.api_key}"}, json=payload)
+            resp = self.http.post(self.url, headers=self.headers, json=payload)
         data = _check("openai", resp)
         choices = data.get("choices") or [{}]
         text = (choices[0].get("message") or {}).get("content") or ""
@@ -98,7 +110,7 @@ class GeminiLLM:
         self.api_key = api_key
         self.model = model
         self.max_tokens = max_tokens
-        self.http = http or httpx.Client(timeout=TIMEOUT)
+        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
 
     def complete(self, system: str, prompt: str) -> Completion:
         resp = self.http.post(
@@ -135,7 +147,10 @@ def make_llm(settings: Settings, http: httpx.Client | None = None):
     if provider == "openai":
         return OpenAILLM(settings.llm_api_key, model, http, settings.llm_base_url)
     if provider == "github":
-        return OpenAILLM(settings.llm_api_key, model, http, settings.llm_base_url or GITHUB_MODELS_URL)
+        return OpenAILLM(
+            settings.llm_api_key, model, http, settings.llm_base_url or GITHUB_MODELS_URL,
+            extra_headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+        )
     if provider == "gemini":
         return GeminiLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
     raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai, gemini or github)")
