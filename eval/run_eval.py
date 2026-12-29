@@ -39,7 +39,8 @@ def run_case(case: Case, llm, use_context: bool) -> CaseResult:
             error = e
             if attempt < len(RETRY_WAITS) and is_retryable(e):
                 wait = RETRY_WAITS[attempt]
-                print(f"  {case.id}: {type(e).__name__}, retrying in {wait}s", file=sys.stderr)
+                reason = " ".join(str(e).split())[:120]
+                print(f"  {case.id}: {type(e).__name__} ({reason}), retrying in {wait}s", file=sys.stderr)
                 time.sleep(wait)
                 continue
             break
