@@ -16,12 +16,25 @@ def make_app_jwt(app_id: str, private_key: str) -> str:
 
 
 class InstallationTokenProvider:
-    def __init__(self, app_id: str, private_key_path: str, http: httpx.Client | None = None):
+    def __init__(
+        self,
+        app_id: str,
+        private_key_path: str,
+        http: httpx.Client | None = None,
+        private_key: str = "",
+        base_url: str = GITHUB_API,
+    ):
         self.app_id = app_id
         self.private_key_path = private_key_path
-        self.http = http or httpx.Client(base_url=GITHUB_API, timeout=10)
+        self.private_key = private_key
+        self.http = http or httpx.Client(base_url=base_url, timeout=10)
         self._tokens: dict[int, tuple[str, float]] = {}
         self._lock = threading.Lock()
+
+    def _key(self) -> str:
+        if self.private_key:
+            return self.private_key.replace("\\n", "\n")
+        return Path(self.private_key_path).read_text()
 
     def get_token(self, installation_id: int) -> str:
         with self._lock:
@@ -29,7 +42,7 @@ class InstallationTokenProvider:
             if cached and cached[1] > time.time():
                 return cached[0]
 
-            app_jwt = make_app_jwt(self.app_id, Path(self.private_key_path).read_text())
+            app_jwt = make_app_jwt(self.app_id, self._key())
             resp = self.http.post(
                 f"/app/installations/{installation_id}/access_tokens",
                 headers={

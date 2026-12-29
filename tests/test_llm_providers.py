@@ -1,0 +1,98 @@
+import json
+
+import httpx
+import pytest
+
+from app.config import Settings
+from app.llm.base import LLMError
+from app.llm.embeddings import GeminiEmbedder, OpenAIEmbedder, make_embedder
+from app.llm.providers import AnthropicLLM, GeminiLLM, OpenAILLM, make_llm
+
+
+def client_returning(payload, status=200, seen=None):
+    def handler(request):
+        if seen is not None:
+            seen.append(request)
+        return httpx.Response(status, json=payload)
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_anthropic_request_and_response():
+    seen = []
+    http = client_returning(
+        {"content": [{"type": "text", "text": '{"comments": []}'}], "usage": {"input_tokens": 50, "output_tokens": 7}},
+        seen=seen,
+    )
+    out = AnthropicLLM("key", "claude-x", 1000, http).complete("sys", "hello")
+    assert (out.text, out.input_tokens, out.output_tokens) == ('{"comments": []}', 50, 7)
+    req = seen[0]
+    body = json.loads(req.content)
+    assert req.headers["x-api-key"] == "key" and req.headers["anthropic-version"]
+    assert body["system"] == "sys" and body["messages"] == [{"role": "user", "content": "hello"}]
+    assert body["max_tokens"] == 1000
+
+
+def test_openai_request_and_response():
+    seen = []
+    http = client_returning(
+        {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}},
+        seen=seen,
+    )
+    out = OpenAILLM("key", "gpt-x", http).complete("sys", "hi")
+    assert (out.text, out.input_tokens, out.output_tokens) == ("{}", 9, 3)
+    body = json.loads(seen[0].content)
+    assert seen[0].headers["authorization"] == "Bearer key"
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["messages"][0] == {"role": "system", "content": "sys"}
+
+
+def test_gemini_request_and_response():
+    seen = []
+    http = client_returning(
+        {"candidates": [{"content": {"parts": [{"text": "{"}, {"text": "}"}]}}],
+         "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 4}},
+        seen=seen,
+    )
+    out = GeminiLLM("key", "gemini-x", 500, http).complete("sys", "hi")
+    assert (out.text, out.input_tokens, out.output_tokens) == ("{}", 11, 4)
+    assert seen[0].url.path.endswith("/models/gemini-x:generateContent")
+    assert seen[0].headers["x-goog-api-key"] == "key"
+    body = json.loads(seen[0].content)
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+    assert body["systemInstruction"]["parts"][0]["text"] == "sys"
+
+
+def test_api_errors_raise_llm_error():
+    with pytest.raises(LLMError, match="429"):
+        AnthropicLLM("k", "m", http=client_returning({"error": "slow down"}, status=429)).complete("s", "p")
+
+
+def test_make_llm_picks_provider_and_validates_settings():
+    assert isinstance(make_llm(Settings(llm_provider="anthropic", llm_api_key="k")), AnthropicLLM)
+    assert isinstance(make_llm(Settings(llm_provider="Gemini", llm_api_key="k")), GeminiLLM)
+    assert make_llm(Settings(llm_provider="openai", llm_api_key="k", llm_model="m")).model == "m"
+    with pytest.raises(ValueError, match="LLM_API_KEY"):
+        make_llm(Settings(llm_api_key=""))
+    with pytest.raises(ValueError, match="LLM_MODEL"):
+        make_llm(Settings(llm_provider="openai", llm_api_key="k", llm_model=""))
+    with pytest.raises(ValueError, match="unknown"):
+        make_llm(Settings(llm_provider="other", llm_api_key="k", llm_model="m"))
+
+
+def test_embedders():
+    seen = []
+    http = client_returning({"data": [{"index": 1, "embedding": [0.2]}, {"index": 0, "embedding": [0.1]}]}, seen=seen)
+    assert OpenAIEmbedder("k", http=http).embed(["a", "b"]) == [[0.1], [0.2]]
+
+    http = client_returning({"embeddings": [{"values": [1.0, 2.0]}]})
+    assert GeminiEmbedder("k", "emb", http).embed(["a"]) == [[1.0, 2.0]]
+
+
+def test_make_embedder():
+    assert make_embedder(Settings(embedding_provider="")) is None
+    e = make_embedder(Settings(llm_provider="openai", llm_api_key="shared", embedding_provider="openai"))
+    assert isinstance(e, OpenAIEmbedder) and e.api_key == "shared"
+    with pytest.raises(ValueError):
+        make_embedder(Settings(llm_provider="anthropic", llm_api_key="k", embedding_provider="openai"))
+    with pytest.raises(ValueError, match="EMBEDDING_MODEL"):
+        make_embedder(Settings(embedding_provider="gemini", embedding_api_key="k"))

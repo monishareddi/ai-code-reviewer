@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 log = logging.getLogger(__name__)
 
 REVIEW_ACTIONS = {"opened", "synchronize", "reopened", "ready_for_review"}
+INACTIVE_ACTIONS = {"deleted", "suspend"}
 
 
 @dataclass(frozen=True)
@@ -24,9 +25,20 @@ def handle_event(event: str, payload: dict) -> dict:
         return {"status": "pong"}
 
     if event in ("installation", "installation_repositories"):
-        account = payload.get("installation", {}).get("account", {}).get("login")
-        log.info("installation %s by %s", payload.get("action"), account)
-        return {"status": "noted"}
+        inst = payload.get("installation") or {}
+        account = (inst.get("account") or {}).get("login")
+        action = payload.get("action")
+        log.info("installation %s by %s", action, account)
+        if "id" not in inst:
+            return {"status": "noted"}
+        return {
+            "status": "noted",
+            "installation": {
+                "id": int(inst["id"]),
+                "account": account,
+                "active": action not in INACTIVE_ACTIONS,
+            },
+        }
 
     if event == "pull_request":
         return handle_pull_request(payload)

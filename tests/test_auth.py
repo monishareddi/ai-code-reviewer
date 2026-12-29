@@ -41,3 +41,10 @@ def test_installation_token_is_cached(tmp_path):
     assert provider.get_token(99) == "ghs_test"
     assert provider.get_token(99) == "ghs_test"
     assert calls == ["/app/installations/99/access_tokens"]
+
+
+def test_private_key_can_come_from_a_setting():
+    key, pem = make_keypair()
+    provider = InstallationTokenProvider("123", "does-not-exist.pem", private_key=pem.replace("\n", "\\n"))
+    claims = jwt.decode(make_app_jwt("123", provider._key()), key.public_key(), algorithms=["RS256"])
+    assert claims["iss"] == "123"

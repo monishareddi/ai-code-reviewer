@@ -1,0 +1,130 @@
+import httpx
+
+from app.config import Settings
+from app.llm.base import Completion, LLMError
+
+DEFAULT_MODELS = {
+    "anthropic": "claude-sonnet-5-5",
+    "gemini": "gemini-3.8-flash",
+}
+
+TIMEOUT = httpx.Timeout(180, connect=10)
+
+
+def _check(provider: str, resp: httpx.Response) -> dict:
+    if resp.status_code >= 400:
+        raise LLMError(f"{provider} API error {resp.status_code}: {resp.text[:300]}")
+    return resp.json()
+
+
+class AnthropicLLM:
+    default_base = "https://api.anthropic.com/v1"
+
+    def __init__(
+        self, api_key: str, model: str, max_tokens: int = 4096, http: httpx.Client | None = None, base_url: str = ""
+    ):
+        self.url = f"{(base_url or self.default_base).rstrip('/')}/messages"
+        self.api_key = api_key
+        self.model = model
+        self.max_tokens = max_tokens
+        self.http = http or httpx.Client(timeout=TIMEOUT)
+
+    def complete(self, system: str, prompt: str) -> Completion:
+        resp = self.http.post(
+            self.url,
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "system": system,
+                "messages": [{"role": "user", "content": prompt}],
+            },
+        )
+        data = _check("anthropic", resp)
+        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+        usage = data.get("usage") or {}
+        return Completion(text, usage.get("input_tokens", 0), usage.get("output_tokens", 0))
+
+
+class OpenAILLM:
+    default_base = "https://api.openai.com/v1"
+
+    def __init__(self, api_key: str, model: str, http: httpx.Client | None = None, base_url: str = ""):
+        self.url = f"{(base_url or self.default_base).rstrip('/')}/chat/completions"
+        self.api_key = api_key
+        self.model = model
+        self.http = http or httpx.Client(timeout=TIMEOUT)
+
+    def complete(self, system: str, prompt: str) -> Completion:
+        resp = self.http.post(
+            self.url,
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+            },
+        )
+        data = _check("openai", resp)
+        choices = data.get("choices") or [{}]
+        text = (choices[0].get("message") or {}).get("content") or ""
+        usage = data.get("usage") or {}
+        return Completion(text, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
+
+
+class GeminiLLM:
+    default_base = "https://generativelanguage.googleapis.com/v1beta"
+
+    def __init__(
+        self, api_key: str, model: str, max_tokens: int = 4096, http: httpx.Client | None = None, base_url: str = ""
+    ):
+        self.base = f"{(base_url or self.default_base).rstrip('/')}/models"
+        self.api_key = api_key
+        self.model = model
+        self.max_tokens = max_tokens
+        self.http = http or httpx.Client(timeout=TIMEOUT)
+
+    def complete(self, system: str, prompt: str) -> Completion:
+        resp = self.http.post(
+            f"{self.base}/{self.model}:generateContent",
+            headers={"x-goog-api-key": self.api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "maxOutputTokens": self.max_tokens,
+                },
+            },
+        )
+        data = _check("gemini", resp)
+        candidates = data.get("candidates") or [{}]
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts)
+        usage = data.get("usageMetadata") or {}
+        return Completion(text, usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0))
+
+
+def make_llm(settings: Settings, http: httpx.Client | None = None):
+    provider = settings.llm_provider.strip().lower()
+    if not settings.llm_api_key:
+        raise ValueError("LLM_API_KEY is not set")
+
+    model = settings.llm_model or DEFAULT_MODELS.get(provider, "")
+    if not model:
+        raise ValueError(f"set LLM_MODEL for provider '{provider}'")
+
+    if provider == "anthropic":
+        return AnthropicLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
+    if provider == "openai":
+        return OpenAILLM(settings.llm_api_key, model, http, settings.llm_base_url)
+    if provider == "gemini":
+        return GeminiLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
+    raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai or gemini)")

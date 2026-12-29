@@ -1,0 +1,56 @@
+name: evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: LLM provider
+        type: choice
+        options: [gemini, anthropic, openai]
+        default: gemini
+      model:
+        description: Model id (leave empty for the provider default)
+        required: false
+        default: ""
+      mode:
+        description: What to run
+        type: choice
+        options: ["--compare", "", "--no-context"]
+        default: "--compare"
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      LLM_PROVIDER: ${{ inputs.provider }}
+      LLM_MODEL: ${{ inputs.model }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Check the API key secret
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::Add a repository secret named LLM_API_KEY (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+      - name: Run evaluation
+        run: |
+          rm -f eval/results/*.json
+          python -m eval.run_eval ${{ inputs.mode }} | tee report.md
+          {
+            echo "## Evaluation results"
+            echo
+            cat report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval/results/*.json
+          if-no-files-found: warn

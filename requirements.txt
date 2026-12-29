@@ -4,5 +4,7 @@ pydantic-settings==2.*
 httpx==0.28.*
 pyjwt[crypto]==2.*
 redis==5.*
+rq==2.*
+psycopg[binary]==3.*
 pytest==8.*
 fakeredis==2.*

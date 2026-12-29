@@ -4,9 +4,13 @@ import logging
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
 from app.config import Settings, get_settings
+from app.dashboard import router as dashboard_router
 from app.dedupe import DedupeStore, get_dedupe_store
 from app.github.signature import is_valid_signature
-from app.webhooks import handle_event
+from app.jobs import Enqueuer, get_enqueuer
+from app.ratelimit import RateLimiter, get_rate_limiter
+from app.store import Store, get_store
+from app.webhooks import ReviewRequest, handle_event
 
 logging.basicConfig(
     level=get_settings().log_level,
@@ -15,6 +19,7 @@ logging.basicConfig(
 log = logging.getLogger("app")
 
 app = FastAPI(title="AI Code Reviewer")
+app.include_router(dashboard_router)
 
 
 @app.get("/health")
@@ -30,6 +35,9 @@ async def webhook(
     x_hub_signature_256: str | None = Header(None),
     settings: Settings = Depends(get_settings),
     dedupe: DedupeStore = Depends(get_dedupe_store),
+    enqueuer: Enqueuer = Depends(get_enqueuer),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+    store: Store = Depends(get_store),
 ):
     if not settings.github_webhook_secret:
         log.error("GITHUB_WEBHOOK_SECRET not set")
@@ -50,5 +58,20 @@ async def webhook(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "body is not valid JSON")
 
     result = handle_event(x_github_event, payload)
+
+    if "installation" in result:
+        inst = result.pop("installation")
+        try:
+            store.upsert_installation(inst["id"], inst["account"], inst["active"])
+        except Exception as e:
+            log.warning("could not save installation %s: %s", inst["id"], e)
+
+    if result["status"] == "accepted":
+        req = ReviewRequest(**result["review"])
+        if not limiter.allow(str(req.installation_id)):
+            log.warning("rate limit reached for installation %s", req.installation_id)
+            return {"status": "rate_limited", "job_key": req.job_key}
+        result["job_id"] = enqueuer.enqueue_review(req)
+
     log.info("delivery %s (%s): %s", x_github_delivery, x_github_event, result["status"])
     return result
