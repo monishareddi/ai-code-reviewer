@@ -47,16 +47,26 @@ jobs:
         if: inputs.provider == 'github'
         run: |
           MODEL="${LLM_MODEL:-openai/gpt-4.1-mini}"
-          curl -sS -L -o reply.txt -w "HTTP status: %{http_code}, content type: %{content_type}\n" \
-            -X POST https://models.github.ai/inference/chat/completions \
-            -H "Authorization: Bearer $LLM_API_KEY" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            -H "Content-Type: application/json" \
-            -d "{\"model\": \"$MODEL\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with the word ok\"}]}" || true
-          echo "Reply (first 500 characters):"
-          head -c 500 reply.txt || true
-          echo
+          BODY="{\"model\": \"$MODEL\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with the word ok\"}]}"
+          send() {
+            curl -sS -o reply.txt -D headers.txt -w "HTTP status: %{http_code}, content type: %{content_type}, redirect: %{redirect_url}\n" \
+              -X POST "$1" \
+              -H "Authorization: Bearer $LLM_API_KEY" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -H "Content-Type: application/json" \
+              -d "$BODY" || true
+            echo "Reply (first 300 characters):"
+            head -c 300 reply.txt || true
+            echo
+          }
+          echo "== Without following redirects"
+          send https://models.github.ai/inference/chat/completions
+          LOCATION=$(grep -i '^location:' headers.txt | tr -d '\r' | cut -d' ' -f2-)
+          if [ -n "$LOCATION" ]; then
+            echo "== Sending the same POST to $LOCATION"
+            send "$LOCATION"
+          fi
       - name: Run evaluation
         run: |
           rm -f eval/results/*.json

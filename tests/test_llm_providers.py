@@ -136,3 +136,20 @@ def test_github_models_sends_github_headers():
     assert h["accept"] == "application/vnd.github+json"
     assert h["x-github-api-version"] == "2022-11-28"
     assert str(seen[0].url) == "https://models.github.ai/inference/chat/completions"
+
+
+def test_redirects_keep_the_post_and_its_body():
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, str(request.url), json.loads(request.content)["model"]))
+        if request.url.host == "models.github.ai":
+            return httpx.Response(301, headers={"location": "https://new.example.com/v1/chat/completions"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": {}})
+
+    llm = make_llm(Settings(llm_provider="github", llm_api_key="tok"), http=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert llm.complete("s", "p").text == "{}"
+    assert seen == [
+        ("POST", "https://models.github.ai/inference/chat/completions", "openai/gpt-4.1-mini"),
+        ("POST", "https://new.example.com/v1/chat/completions", "openai/gpt-4.1-mini"),
+    ]

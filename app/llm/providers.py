@@ -16,6 +16,20 @@ GITHUB_MODELS_URL = "https://models.github.ai/inference"
 TIMEOUT = httpx.Timeout(180, connect=10)
 
 
+REDIRECTS = {301, 302, 303, 307, 308}
+
+
+def _post(http: httpx.Client, url: str, **kwargs) -> httpx.Response:
+    resp = http.post(url, **kwargs)
+    for _ in range(3):
+        location = resp.headers.get("location")
+        if resp.status_code not in REDIRECTS or not location:
+            break
+        url = str(resp.url.join(location))
+        resp = http.post(url, **kwargs)
+    return resp
+
+
 def _check(provider: str, resp: httpx.Response) -> dict:
     if resp.status_code >= 400:
         raise LLMError(f"{provider} API error {resp.status_code}: {resp.text[:300]}")
@@ -36,10 +50,11 @@ class AnthropicLLM:
         self.api_key = api_key
         self.model = model
         self.max_tokens = max_tokens
-        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
+        self.http = http or httpx.Client(timeout=TIMEOUT)
 
     def complete(self, system: str, prompt: str) -> Completion:
-        resp = self.http.post(
+        resp = _post(
+            self.http,
             self.url,
             headers={
                 "x-api-key": self.api_key,
@@ -74,10 +89,11 @@ class OpenAILLM:
         self.headers = {"Authorization": f"Bearer {api_key}", **(extra_headers or {})}
         self.api_key = api_key
         self.model = model
-        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
+        self.http = http or httpx.Client(timeout=TIMEOUT)
 
     def complete(self, system: str, prompt: str) -> Completion:
-        resp = self.http.post(
+        resp = _post(
+            self.http,
             self.url,
             headers=self.headers,
             json={
@@ -92,7 +108,7 @@ class OpenAILLM:
         if resp.status_code == 400 and "response_format" in resp.text:
             payload = json.loads(resp.request.content)
             payload.pop("response_format", None)
-            resp = self.http.post(self.url, headers=self.headers, json=payload)
+            resp = _post(self.http, self.url, headers=self.headers, json=payload)
         data = _check("openai", resp)
         choices = data.get("choices") or [{}]
         text = (choices[0].get("message") or {}).get("content") or ""
@@ -110,10 +126,11 @@ class GeminiLLM:
         self.api_key = api_key
         self.model = model
         self.max_tokens = max_tokens
-        self.http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
+        self.http = http or httpx.Client(timeout=TIMEOUT)
 
     def complete(self, system: str, prompt: str) -> Completion:
-        resp = self.http.post(
+        resp = _post(
+            self.http,
             f"{self.base}/{self.model}:generateContent",
             headers={"x-goog-api-key": self.api_key},
             json={
