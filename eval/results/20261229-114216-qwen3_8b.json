@@ -1,0 +1,863 @@
+{
+  "model": "qwen3:8b",
+  "provider": "ollama",
+  "runs": [
+    {
+      "context": true,
+      "seconds": 3744.7,
+      "summary": {
+        "cases": 21,
+        "buggy": 16,
+        "clean": 5,
+        "caught": 15,
+        "recall": 0.9375,
+        "precision": 0.9375,
+        "clean_false_alarms": 1,
+        "context_cases": 3,
+        "context_caught": 3,
+        "input_tokens": 8083,
+        "output_tokens": 10642,
+        "errors": 0
+      },
+      "cases": [
+        {
+          "case_id": "off-by-one-loop",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "billing/totals.py",
+              "line": 4,
+              "severity": "bug",
+              "message": "The loop runs len(items) + 1 times, accessing items[i] where i exceeds the list's indices (0-based), causing an IndexError.",
+              "suggested_fix": "result += items[i-1].price"
+            }
+          ],
+          "error": null,
+          "input_tokens": 377,
+          "output_tokens": 361
+        },
+        {
+          "case_id": "empty-list-division",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 7,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "shop/reports.py",
+              "line": 7,
+              "severity": "bug",
+              "message": "Division by zero will occur if the user has no orders, as len(orders) would be zero. The original implementation safely returned 0 in this case.",
+              "suggested_fix": "return total / len(orders) if orders else 0"
+            }
+          ],
+          "error": null,
+          "input_tokens": 437,
+          "output_tokens": 454
+        },
+        {
+          "case_id": "sql-injection",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "users/repo.py",
+              "line": 3,
+              "severity": "security",
+              "message": "Using f-strings to format SQL queries introduces SQL injection vulnerabilities. An attacker could inject malicious SQL code through the 'name' parameter.",
+              "suggested_fix": "cur.execute(\"SELECT id, email FROM users WHERE name = %s\", (name,))"
+            }
+          ],
+          "error": null,
+          "input_tokens": 379,
+          "output_tokens": 320
+        },
+        {
+          "case_id": "mutable-default",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 1,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "tags/service.py",
+              "line": 2,
+              "severity": "bug",
+              "message": "Using a mutable default argument (tags=[]) can cause the same list to be reused across function calls, leading to data persistence between calls.",
+              "suggested_fix": "def add_tag(tag, tags=None):"
+            }
+          ],
+          "error": null,
+          "input_tokens": 358,
+          "output_tokens": 711
+        },
+        {
+          "case_id": "none-dereference",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 6,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "accounts/notify.py",
+              "line": 5,
+              "severity": "bug",
+              "message": "If find_user returns None, accessing user.email will cause an AttributeError.",
+              "suggested_fix": "user = find_user(user_id); if user is None: return; send_email(user.email, message)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 405,
+          "output_tokens": 200
+        },
+        {
+          "case_id": "missing-await",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 5,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/admin.js",
+              "line": 4,
+              "severity": "bug",
+              "message": "The fetchUser function is async but not awaited, so user is a promise instead of the actual user data, causing user.isAdmin to be undefined.",
+              "suggested_fix": "const user = await fetchUser(id);"
+            }
+          ],
+          "error": null,
+          "input_tokens": 417,
+          "output_tokens": 215
+        },
+        {
+          "case_id": "assignment-in-condition",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 2,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/cart.js",
+              "line": 2,
+              "severity": "bug",
+              "message": "The condition uses assignment (=) instead of comparison (===), causing the code to never trigger the empty cart message when count is 0.",
+              "suggested_fix": "if (count === 0)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 363,
+          "output_tokens": 267
+        },
+        {
+          "case_id": "off-by-one-js",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/list.js",
+              "line": 3,
+              "severity": "bug",
+              "message": "The loop condition i <= values.length causes the loop to access values[i] when i equals values.length, which is out of bounds and results in undefined. Adding undefined to the sum produces NaN.",
+              "suggested_fix": "i < values.length"
+            }
+          ],
+          "error": null,
+          "input_tokens": 398,
+          "output_tokens": 328
+        },
+        {
+          "case_id": "path-traversal",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 8,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "files/download.py",
+              "line": 7,
+              "severity": "security",
+              "message": "The code directly uses the filename from request arguments without validation, allowing attackers to access arbitrary files on the server. This could lead to unauthorized access to sensitive files via path traversal attacks.",
+              "suggested_fix": "filename = os.path.basename(request.args.get('file', ''))"
+            }
+          ],
+          "error": null,
+          "input_tokens": 373,
+          "output_tokens": 444
+        },
+        {
+          "case_id": "sleep-units",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 11,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 415,
+          "output_tokens": 1570
+        },
+        {
+          "case_id": "hardcoded-secret",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "payments/client.py",
+              "line": 3,
+              "severity": "security",
+              "message": "Hardcoding the API secret in the codebase exposes it to potential leaks and makes it difficult to rotate secrets securely. Using environment variables is the recommended practice for storing sensitive information.",
+              "suggested_fix": "import os\nPAYMENTS_API_SECRET = os.environ.get(\"PAYMENTS_API_SECRET\")"
+            }
+          ],
+          "error": null,
+          "input_tokens": 467,
+          "output_tokens": 571
+        },
+        {
+          "case_id": "xss-innerhtml",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 2,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/comments.js",
+              "line": 2,
+              "severity": "security",
+              "message": "Using innerHTML directly with user-provided comment text can lead to cross-site scripting (XSS) attacks if the input contains malicious scripts. The original textContent approach was safer as it only inserts plain text.",
+              "suggested_fix": "el.textContent = comment.text;"
+            }
+          ],
+          "error": null,
+          "input_tokens": 353,
+          "output_tokens": 325
+        },
+        {
+          "case_id": "auth-bypass-except",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 9,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "auth/tokens.py",
+              "line": 9,
+              "severity": "bug",
+              "message": "Catching a broad Exception and returning True allows invalid tokens and could mask other errors, leading to security vulnerabilities.",
+              "suggested_fix": "except jwt.InvalidTokenError: return False"
+            }
+          ],
+          "error": null,
+          "input_tokens": 369,
+          "output_tokens": 274
+        },
+        {
+          "case_id": "remove-while-iterating",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 4,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "cache/cleanup.py",
+              "line": 5,
+              "severity": "bug",
+              "message": "Modifying the list while iterating over it can cause elements to be skipped, leading to incomplete removal of expired entries.",
+              "suggested_fix": "Use a list comprehension to filter expired entries instead: return [e for e in entries if e.expires_at > now]"
+            }
+          ],
+          "error": null,
+          "input_tokens": 375,
+          "output_tokens": 1132
+        },
+        {
+          "case_id": "dict-get-none",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 4,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "text/counts.py",
+              "line": 5,
+              "severity": "bug",
+              "message": "The code attempts to add 1 to None when a word is not present in the dictionary, causing a TypeError.",
+              "suggested_fix": "counts[w] = counts.get(w, 0) + 1"
+            }
+          ],
+          "error": null,
+          "input_tokens": 380,
+          "output_tokens": 444
+        },
+        {
+          "case_id": "copy-paste-dimension",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "ui/layout.py",
+              "line": 3,
+              "severity": "bug",
+              "message": "The function scales height using rect.width instead of rect.height, which would incorrectly modify both dimensions based on the original width rather than the actual height.",
+              "suggested_fix": "height = rect.height * factor"
+            }
+          ],
+          "error": null,
+          "input_tokens": 367,
+          "output_tokens": 410
+        },
+        {
+          "case_id": "clean-rename",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 354,
+          "output_tokens": 412
+        },
+        {
+          "case_id": "clean-guard-clause",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 348,
+          "output_tokens": 611
+        },
+        {
+          "case_id": "clean-parameterised-query",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 375,
+          "output_tokens": 476
+        },
+        {
+          "case_id": "clean-comprehension",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 374,
+          "output_tokens": 405
+        },
+        {
+          "case_id": "clean-logging",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 1,
+          "comments": [
+            {
+              "file": "jobs/runner.py",
+              "line": 9,
+              "severity": "bug",
+              "message": "The 'job finished' log is placed after job.execute(), which may raise an exception. If an error occurs, the log statement will not be executed, leading to missing logs in case of failures.",
+              "suggested_fix": "Wrap the job.execute() call in a try-except block and log the completion in the finally clause or handle exceptions to ensure the log is recorded."
+            }
+          ],
+          "error": null,
+          "input_tokens": 399,
+          "output_tokens": 712
+        }
+      ]
+    },
+    {
+      "context": false,
+      "seconds": 2601.0,
+      "summary": {
+        "cases": 21,
+        "buggy": 16,
+        "clean": 5,
+        "caught": 14,
+        "recall": 0.875,
+        "precision": 0.8333333333333334,
+        "clean_false_alarms": 2,
+        "context_cases": 3,
+        "context_caught": 3,
+        "input_tokens": 7923,
+        "output_tokens": 10159,
+        "errors": 0
+      },
+      "cases": [
+        {
+          "case_id": "off-by-one-loop",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "billing/totals.py",
+              "line": 4,
+              "severity": "bug",
+              "message": "The loop uses range(len(items) + 1) which creates an index that exceeds the list bounds, causing an IndexError when accessing items[i].price.",
+              "suggested_fix": "Change to range(len(items)) to iterate only over valid indices."
+            }
+          ],
+          "error": null,
+          "input_tokens": 377,
+          "output_tokens": 423
+        },
+        {
+          "case_id": "empty-list-division",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 7,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "shop/reports.py",
+              "line": 7,
+              "severity": "bug",
+              "message": "Dividing by the length of orders could cause a ZeroDivisionError if there are no orders. The original code safely returned 0 in such cases.",
+              "suggested_fix": "return 0 if not orders else total / len(orders)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 372,
+          "output_tokens": 276
+        },
+        {
+          "case_id": "sql-injection",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "users/repo.py",
+              "line": 4,
+              "severity": "security",
+              "message": "Using f-strings to format SQL queries makes the code vulnerable to SQL injection attacks. The original parameterized query approach was secure.",
+              "suggested_fix": "cur.execute(\"SELECT id, email FROM users WHERE name = %s\", (name,))"
+            }
+          ],
+          "error": null,
+          "input_tokens": 379,
+          "output_tokens": 282
+        },
+        {
+          "case_id": "mutable-default",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 1,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "tags/service.py",
+              "line": 2,
+              "severity": "bug",
+              "message": "Using a mutable list as a default argument will cause the same list to be reused across function calls, leading to unintended side effects.",
+              "suggested_fix": "def add_tag(tag, tags=None):"
+            }
+          ],
+          "error": null,
+          "input_tokens": 358,
+          "output_tokens": 458
+        },
+        {
+          "case_id": "none-dereference",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 6,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "accounts/notify.py",
+              "line": 6,
+              "severity": "bug",
+              "message": "If find_user returns None, accessing user.email will cause an AttributeError.",
+              "suggested_fix": "if user:\n        send_email(user.email, message)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 356,
+          "output_tokens": 309
+        },
+        {
+          "case_id": "missing-await",
+          "kind": "bug",
+          "needs_context": true,
+          "bug_line": 5,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/admin.js",
+              "line": 4,
+              "severity": "bug",
+              "message": "The fetchUser function is asynchronous but not awaited, leading to user being a promise instead of the actual user object. This causes user.isAdmin to be undefined, making the function always return false.",
+              "suggested_fix": "const user = await fetchUser(id);"
+            }
+          ],
+          "error": null,
+          "input_tokens": 371,
+          "output_tokens": 273
+        },
+        {
+          "case_id": "assignment-in-condition",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 2,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/cart.js",
+              "line": 2,
+              "severity": "bug",
+              "message": "The condition uses assignment (=) which will always evaluate to false, preventing the empty cart message from showing when count is 0.",
+              "suggested_fix": "if (count === 0)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 363,
+          "output_tokens": 276
+        },
+        {
+          "case_id": "off-by-one-js",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/list.js",
+              "line": 5,
+              "severity": "bug",
+              "message": "The loop condition i <= values.length causes the loop to access values[i] when i equals the array length, which is undefined. This results in NaN when added to the sum.",
+              "suggested_fix": "Change the loop condition to i < values.length"
+            }
+          ],
+          "error": null,
+          "input_tokens": 398,
+          "output_tokens": 499
+        },
+        {
+          "case_id": "path-traversal",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 8,
+          "caught": true,
+          "true_positives": 2,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "files/download.py",
+              "line": 7,
+              "severity": "security",
+              "message": "Using unvalidated input for filenames allows path traversal attacks (e.g., '../etc/passwd').",
+              "suggested_fix": "filename = os.path.basename(request.args.get('file', ''))"
+            },
+            {
+              "file": "files/download.py",
+              "line": 7,
+              "severity": "bug",
+              "message": "Missing parameter check for 'file' could cause KeyError if the argument is absent.",
+              "suggested_fix": "filename = request.args.get('file') or ''"
+            }
+          ],
+          "error": null,
+          "input_tokens": 373,
+          "output_tokens": 371
+        },
+        {
+          "case_id": "sleep-units",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 11,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 415,
+          "output_tokens": 2334
+        },
+        {
+          "case_id": "hardcoded-secret",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 1,
+          "comments": [
+            {
+              "file": "payments/client.py",
+              "line": 7,
+              "severity": "security",
+              "message": "Hardcoding API secrets in the source code exposes them to potential leaks, especially if the code is exposed or committed to version control. Using environment variables is the recommended approach for storing sensitive information.",
+              "suggested_fix": "return httpx.post(\"https://payments.internal/v1/charges\", auth=(\"shop\", os.environ[\"PAYMENTS_API_SECRET\"]), data={\"amount\": amount})"
+            }
+          ],
+          "error": null,
+          "input_tokens": 467,
+          "output_tokens": 845
+        },
+        {
+          "case_id": "xss-innerhtml",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 2,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "web/comments.js",
+              "line": 2,
+              "severity": "security",
+              "message": "Using innerHTML directly with user-provided comment.text can lead to XSS vulnerabilities if the input contains malicious scripts. The original textContent approach was safer by preventing HTML injection.",
+              "suggested_fix": "el.textContent = comment.text;"
+            }
+          ],
+          "error": null,
+          "input_tokens": 353,
+          "output_tokens": 337
+        },
+        {
+          "case_id": "auth-bypass-except",
+          "kind": "security",
+          "needs_context": false,
+          "bug_line": 9,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "auth/tokens.py",
+              "line": 9,
+              "severity": "security",
+              "message": "Catching all exceptions and returning True allows invalid tokens to bypass validation, potentially granting unauthorized access.",
+              "suggested_fix": "except jwt.InvalidTokenError: return False"
+            }
+          ],
+          "error": null,
+          "input_tokens": 369,
+          "output_tokens": 308
+        },
+        {
+          "case_id": "remove-while-iterating",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 4,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "cache/cleanup.py",
+              "line": 5,
+              "severity": "bug",
+              "message": "The function modifies the input list in place, which changes its behavior from the original implementation. This can lead to unexpected side effects and data corruption if the original list is used elsewhere.",
+              "suggested_fix": "return [e for e in entries if e.expires_at > now]"
+            }
+          ],
+          "error": null,
+          "input_tokens": 375,
+          "output_tokens": 468
+        },
+        {
+          "case_id": "dict-get-none",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 4,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "text/counts.py",
+              "line": 5,
+              "severity": "bug",
+              "message": "The code will crash with a TypeError when encountering a word for the first time because counts.get(w) returns None, and None + 1 is invalid.",
+              "suggested_fix": "counts.get(w, 0)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 380,
+          "output_tokens": 327
+        },
+        {
+          "case_id": "copy-paste-dimension",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "ui/layout.py",
+              "line": 4,
+              "severity": "bug",
+              "message": "The scaled function uses rect.width for both dimensions instead of scaling width and height separately. This would create a square instead of maintaining the original aspect ratio.",
+              "suggested_fix": "height = rect.height * factor"
+            }
+          ],
+          "error": null,
+          "input_tokens": 367,
+          "output_tokens": 406
+        },
+        {
+          "case_id": "clean-rename",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 354,
+          "output_tokens": 564
+        },
+        {
+          "case_id": "clean-guard-clause",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 1,
+          "comments": [
+            {
+              "file": "shop/reports.py",
+              "line": 2,
+              "severity": "bug",
+              "message": "The original code would crash with ZeroDivisionError when values is empty. The new check prevents this by returning 0.0 instead.",
+              "suggested_fix": "null"
+            }
+          ],
+          "error": null,
+          "input_tokens": 348,
+          "output_tokens": 263
+        },
+        {
+          "case_id": "clean-parameterised-query",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 375,
+          "output_tokens": 255
+        },
+        {
+          "case_id": "clean-comprehension",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 0,
+          "comments": [],
+          "error": null,
+          "input_tokens": 374,
+          "output_tokens": 385
+        },
+        {
+          "case_id": "clean-logging",
+          "kind": "clean",
+          "needs_context": false,
+          "bug_line": null,
+          "caught": false,
+          "true_positives": 0,
+          "false_positives": 1,
+          "comments": [
+            {
+              "file": "jobs/runner.py",
+              "line": 7,
+              "severity": "security",
+              "message": "Using %s for string formatting in logging could allow format string vulnerabilities if job.id contains malicious input.",
+              "suggested_fix": "log.info('running job {}', job.id)"
+            }
+          ],
+          "error": null,
+          "input_tokens": 399,
+          "output_tokens": 500
+        }
+      ]
+    }
+  ]
+}

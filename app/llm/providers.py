@@ -12,6 +12,7 @@ DEFAULT_MODELS = {
 }
 
 GITHUB_MODELS_URL = "https://models.github.ai/inference"
+OLLAMA_URL = "http://localhost:11434/v1"
 
 TIMEOUT = httpx.Timeout(180, connect=10)
 
@@ -152,6 +153,14 @@ class GeminiLLM:
 
 def make_llm(settings: Settings, http: httpx.Client | None = None):
     provider = settings.llm_provider.strip().lower()
+    if http is None:
+        http = httpx.Client(timeout=httpx.Timeout(settings.llm_timeout_seconds, connect=10))
+
+    if provider == "ollama":
+        if not settings.llm_model:
+            raise ValueError("set LLM_MODEL to a model from `ollama list`, for example qwen2.5-coder:7b")
+        return OpenAILLM(settings.llm_api_key or "ollama", settings.llm_model, http, settings.llm_base_url or OLLAMA_URL)
+
     if not settings.llm_api_key:
         raise ValueError("LLM_API_KEY is not set")
 
@@ -170,4 +179,4 @@ def make_llm(settings: Settings, http: httpx.Client | None = None):
         )
     if provider == "gemini":
         return GeminiLLM(settings.llm_api_key, model, settings.llm_max_output_tokens, http, settings.llm_base_url)
-    raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai, gemini or github)")
+    raise ValueError(f"unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic, openai, gemini, github or ollama)")

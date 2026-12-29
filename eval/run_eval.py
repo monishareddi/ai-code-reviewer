@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import sys
 import time
 from dataclasses import asdict
@@ -32,6 +33,7 @@ def is_retryable(e: Exception) -> bool:
 def run_case(case: Case, llm, use_context: bool) -> CaseResult:
     context = case.context_chunks() if use_context else []
     error: Exception | None = None
+    timeouts = 0
     for attempt in range(len(RETRY_WAITS) + 1):
         try:
             result = review_files([case.file_patch()], context, llm, max_comments=10)
@@ -40,6 +42,10 @@ def run_case(case: Case, llm, use_context: bool) -> CaseResult:
             return r
         except Exception as e:
             error = e
+            if isinstance(e, httpx.TimeoutException):
+                timeouts += 1
+                if timeouts > 1:
+                    break
             if attempt < len(RETRY_WAITS) and is_retryable(e):
                 wait = RETRY_WAITS[attempt]
                 reason = " ".join(str(e).split())[:120]
@@ -54,7 +60,7 @@ def run_case(case: Case, llm, use_context: bool) -> CaseResult:
 
 def label(r: CaseResult) -> str:
     if r.error:
-        return "ERROR"
+        return "ERROR: " + " ".join(r.error.split())[:200]
     if r.bug_line is None:
         return "clean ok" if not r.false_positives else "false alarm"
     return "caught" if r.caught else "missed"
@@ -71,7 +77,12 @@ def load_previous(path: Path) -> dict[bool, dict[str, CaseResult]]:
 
 
 def run(
-    cases: list[Case], llm, use_context: bool, previous: dict[str, CaseResult] | None = None, delay: float = 0
+    cases: list[Case],
+    llm,
+    use_context: bool,
+    previous: dict[str, CaseResult] | None = None,
+    delay: float = 0,
+    on_progress=None,
 ):
     previous = previous or {}
     results = []
@@ -85,6 +96,8 @@ def run(
             if delay:
                 time.sleep(delay)
         results.append(r)
+        if on_progress:
+            on_progress(results)
     return results, summarise(results)
 
 
@@ -103,6 +116,10 @@ def report(s: Summary, title: str) -> str:
     if s.errors:
         lines.append(f"| Not scored (errors) | {s.errors}; rerun with --resume |")
     return "\n".join(lines)
+
+
+def safe_name(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("_") or "model"
 
 
 def latest_result() -> Path | None:
@@ -135,23 +152,32 @@ def main(argv=None):
     modes = [True, False] if args.compare else [not args.no_context]
     out = {"model": llm.model, "provider": settings.llm_provider, "runs": []}
     reports = []
+
+    RESULTS_DIR.mkdir(exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    path = RESULTS_DIR / f"{stamp}-{safe_name(llm.model)}.json"
+
+    def save(use_context, results, started):
+        entry = {
+            "context": use_context,
+            "seconds": round(time.monotonic() - started, 1),
+            "summary": asdict(summarise(results)),
+            "cases": [asdict(r) for r in results],
+        }
+        runs = [r for r in out["runs"] if r["context"] != use_context] + [entry]
+        path.write_text(json.dumps({**out, "runs": runs}, indent=2))
+
     for use_context in modes:
         title = "With repo context" if use_context else "Without repo context"
         print(f"{title}:", file=sys.stderr)
         started = time.monotonic()
-        results, summary = run(cases, llm, use_context, previous.get(use_context), args.delay)
-        out["runs"].append({
-            "context": use_context,
-            "seconds": round(time.monotonic() - started, 1),
-            "summary": asdict(summary),
-            "cases": [asdict(r) for r in results],
-        })
+        results, summary = run(
+            cases, llm, use_context, previous.get(use_context), args.delay,
+            on_progress=lambda rs, c=use_context, s=started: save(c, rs, s),
+        )
+        save(use_context, results, started)
+        out["runs"] = json.loads(path.read_text())["runs"]
         reports.append(report(summary, f"{title} ({llm.model})"))
-
-    RESULTS_DIR.mkdir(exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    path = RESULTS_DIR / f"{stamp}-{llm.model.replace('/', '_')}.json"
-    path.write_text(json.dumps(out, indent=2))
 
     print("\n\n".join(reports))
     print(f"\nFull results: {path}", file=sys.stderr)

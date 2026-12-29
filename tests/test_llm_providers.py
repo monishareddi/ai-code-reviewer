@@ -153,3 +153,19 @@ def test_redirects_keep_the_post_and_its_body():
         ("POST", "https://models.github.ai/inference/chat/completions", "openai/gpt-4.1-mini"),
         ("POST", "https://new.example.com/v1/chat/completions", "openai/gpt-4.1-mini"),
     ]
+
+
+def test_ollama_needs_no_key_but_needs_a_model():
+    llm = make_llm(Settings(llm_provider="ollama", llm_api_key="", llm_model="qwen2.5-coder:7b"))
+    assert isinstance(llm, OpenAILLM)
+    assert llm.url == "http://localhost:11434/v1/chat/completions"
+    assert llm.model == "qwen2.5-coder:7b"
+    docker = make_llm(Settings(llm_provider="ollama", llm_model="m", llm_base_url="http://host.docker.internal:11434/v1"))
+    assert docker.url == "http://host.docker.internal:11434/v1/chat/completions"
+    with pytest.raises(ValueError, match="ollama list"):
+        make_llm(Settings(llm_provider="ollama", llm_model=""))
+
+
+def test_timeout_comes_from_settings():
+    llm = make_llm(Settings(llm_provider="ollama", llm_model="m", llm_timeout_seconds=600))
+    assert llm.http.timeout.read == 600

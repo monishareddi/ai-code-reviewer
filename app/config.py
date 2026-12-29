@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_base_url: str = ""
     llm_max_output_tokens: int = 4096
+    llm_timeout_seconds: float = 180
     llm_input_cost_per_mtok: float = 0.0
     llm_output_cost_per_mtok: float = 0.0
 

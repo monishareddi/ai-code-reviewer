@@ -1,0 +1,47 @@
+{
+  "model": "qwen3:8b",
+  "provider": "ollama",
+  "runs": [
+    {
+      "context": true,
+      "seconds": 109.0,
+      "summary": {
+        "cases": 1,
+        "buggy": 1,
+        "clean": 0,
+        "caught": 1,
+        "recall": 1.0,
+        "precision": 1.0,
+        "clean_false_alarms": 0,
+        "context_cases": 0,
+        "context_caught": 0,
+        "input_tokens": 377,
+        "output_tokens": 420,
+        "errors": 0
+      },
+      "cases": [
+        {
+          "case_id": "off-by-one-loop",
+          "kind": "bug",
+          "needs_context": false,
+          "bug_line": 3,
+          "caught": true,
+          "true_positives": 1,
+          "false_positives": 0,
+          "comments": [
+            {
+              "file": "billing/totals.py",
+              "line": 4,
+              "severity": "bug",
+              "message": "The loop runs len(items) + 1 times, accessing items[i] where i is out of bounds (0-based index). This will cause an IndexError when the items list is empty or has elements.",
+              "suggested_fix": "range(len(items)}"
+            }
+          ],
+          "error": null,
+          "input_tokens": 377,
+          "output_tokens": 420
+        }
+      ]
+    }
+  ]
+}

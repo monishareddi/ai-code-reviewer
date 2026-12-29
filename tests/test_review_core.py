@@ -20,6 +20,13 @@ def test_parse_plain_and_fenced_json():
     assert parse_llm_json('Here you go: {"comments": []} thanks')["comments"] == []
 
 
+def test_parse_skips_thinking_text():
+    text = '<think>The loop uses range(len(x) + 1), so {i} goes past the end.</think>\n{"summary": "s", "comments": []}'
+    assert parse_llm_json(text) == {"summary": "s", "comments": []}
+    unopened = 'reasoning about {braces} here</think>{"comments": []}'
+    assert parse_llm_json(unopened) == {"comments": []}
+
+
 @pytest.mark.parametrize("bad", ["no json here", '{"comments": "nope"}', "[1, 2]"])
 def test_parse_rejects_bad_output(bad):
     with pytest.raises(ValueError):

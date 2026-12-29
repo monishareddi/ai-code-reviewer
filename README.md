@@ -2,7 +2,7 @@
 
 A GitHub App that reviews pull requests with an LLM. When a PR is opened or updated, it reads the diff, pulls in related code from the rest of the repository, asks the model for problems, checks the answer, and posts comments on the exact lines, with one-click suggested fixes.
 
-Works with Anthropic, OpenAI, Gemini or GitHub Models (free).
+Works with Anthropic, OpenAI, Gemini, GitHub Models, or a local model through Ollama (free, no key).
 
 ## How it works
 
@@ -83,10 +83,11 @@ After changing `.env`, run `docker compose down` and then `docker compose up`. C
 | `GITHUB_PRIVATE_KEY_PATH` | path to the app's `.pem` key (default `github-app.pem`) |
 | `GITHUB_PRIVATE_KEY` | the key itself, for hosts where a file is awkward (`\n` for newlines) |
 | `GITHUB_WEBHOOK_SECRET` | same value as the app's webhook secret |
-| `LLM_PROVIDER` | `anthropic`, `openai`, `gemini` or `github` (GitHub Models: free, use a GitHub token with `models:read` as the key) |
+| `LLM_PROVIDER` | `anthropic`, `openai`, `gemini`, `github` (GitHub Models, token with `models:read`) or `ollama` (local, no key; set `LLM_MODEL` to a model from `ollama list`; inside Docker set `LLM_BASE_URL=http://host.docker.internal:11434/v1`) |
 | `LLM_API_KEY` | API key for that provider |
 | `LLM_MODEL` | model id. Defaults: `claude-sonnet-5-5` (Anthropic), `gemini-3.8-flash` (Gemini), `openai/gpt-4.1-mini` (GitHub Models). Required for OpenAI |
 | `LLM_BASE_URL` | optional; for proxies or OpenAI-compatible servers |
+| `LLM_TIMEOUT_SECONDS` | how long to wait for one model reply (default 180; raise it for slow local models) |
 | `LLM_INPUT_COST_PER_MTOK`, `LLM_OUTPUT_COST_PER_MTOK` | USD per million tokens, from your provider's pricing page; used for cost tracking |
 | `EMBEDDING_PROVIDER` | optional: `openai` or `gemini`, adds vector search to repo context |
 | `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` | defaults to the LLM key if the provider is the same; OpenAI defaults to `text-embedding-3-small` |

@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, field_validator
@@ -27,8 +28,14 @@ class ReviewComment(BaseModel):
         return v.strip()
 
 
+THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
 def parse_llm_json(text: str) -> dict:
-    cleaned = text.strip()
+    cleaned = THINK_RE.sub("", text)
+    if "</think>" in cleaned.lower():
+        cleaned = cleaned[cleaned.lower().rindex("</think>") + len("</think>"):]
+    cleaned = cleaned.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else ""
         cleaned = cleaned.rsplit("```", 1)[0]

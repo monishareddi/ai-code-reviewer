@@ -145,3 +145,58 @@ def test_runner_with_fake_model_that_finds_everything(monkeypatch, capsys, tmp_p
     assert f"| Planted bugs caught (recall) | {buggy}/{buggy} (100%) |" in out
     assert "With repo context" in out and "Without repo context" in out
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def test_result_file_names_are_safe_on_windows():
+    assert run_eval.safe_name("qwen3:8b") == "qwen3_8b"
+    assert run_eval.safe_name("openai/gpt-4.1-mini") == "openai_gpt-4.1-mini"
+    assert run_eval.safe_name('a<b>c"d|e?f*g') == "a_b_c_d_e_f_g"
+
+
+def test_error_reason_is_printed():
+    r = score_case(CASES[0], [])
+    r.error = "LLMError: openai API error 404: model 'qwen3:8b' not found"
+    assert run_eval.label(r).startswith("ERROR: LLMError: openai API error 404")
+
+
+def test_progress_is_saved_after_every_case(monkeypatch, tmp_path):
+    monkeypatch.setattr(run_eval, "RESULTS_DIR", tmp_path)
+
+    class StopsHalfway(FakeLLM):
+        n = 0
+
+        def complete(self, system, prompt):
+            StopsHalfway.n += 1
+            if StopsHalfway.n == 4:
+                raise KeyboardInterrupt
+            return super().complete(system, prompt)
+
+    monkeypatch.setattr(run_eval, "make_llm", lambda s: StopsHalfway())
+    with pytest.raises(KeyboardInterrupt):
+        run_eval.main(["--compare"])
+
+    import json
+    [saved] = tmp_path.glob("*.json")
+    runs = json.loads(saved.read_text())["runs"]
+    assert len(runs) == 1 and len(runs[0]["cases"]) == 3
+
+    fresh = FakeLLM()
+    monkeypatch.setattr(run_eval, "make_llm", lambda s: fresh)
+    run_eval.main(["--compare", "--resume"])
+    assert len(fresh.prompts) == 2 * len(CASES) - 3
+
+
+def test_repeated_timeouts_give_up_after_one_retry(monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(run_eval, "RETRY_WAITS", [0, 0, 0, 0])
+
+    class Slow(FakeLLM):
+        calls = 0
+
+        def complete(self, system, prompt):
+            Slow.calls += 1
+            raise httpx.ReadTimeout("timed out")
+
+    r = run_eval.run_case(CASES[0], Slow(), use_context=False)
+    assert r.error.startswith("ReadTimeout") and Slow.calls == 2
